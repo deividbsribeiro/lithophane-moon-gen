@@ -84,4 +84,4 @@ Physical print testing is still needed to measure first-layer adhesion and final
 
 ## License
 
-This project is intended to remain free for everyone. Add the repository license that best matches how you want others to reuse and distribute the code.
+This project is free and open source under the [MIT License](LICENSE).
