@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+assets/*.tif
+assets/*.tiff
+exports/*
+
