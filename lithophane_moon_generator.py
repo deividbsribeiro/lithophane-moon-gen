@@ -190,7 +190,7 @@ def discover_input_paths(folder: Path) -> tuple[str, str, str]:
         return next((str(p) for p in tifs if any(term in p.stem.lower() for term in terms)), '')
 
     photo = str(photos[0]) if photos else ''
-    return photo, first_map(('ldem', 'height', 'altura', 'elev')), first_map(('lroc', 'albedo', 'color'))
+    return photo, first_map(('ldem', 'height', 'elev')), first_map(('lroc', 'albedo', 'color'))
 
 
 def atomic_save(path, writer):
@@ -770,7 +770,7 @@ def portrait_output(opt):
     if not 128 <= n <= 16384 or not 0.2 <= opt.zoom <= 5 or not 0 <= opt.min_face <= 1:
         raise ValueError('Resolution must be 128–16384, zoom 0.2–5, and minimum face 0–1.')
     path = opt.output or Path(f'Portrait_HeightMap_{n}x{n}_16bit.png')
-    protected = [opt.foto.resolve()]
+    protected = [opt.photo.resolve()]
     if opt.mask:
         protected.append(opt.mask.resolve())
     for dest in (path, opt.preview):
@@ -817,7 +817,7 @@ def process_portrait(opt: argparse.Namespace, progress: ProgressCallback | None 
     opt.used_cpu_fallback = False
     opt.used_cuda = False
     n, path = portrait_output(opt)
-    rgb, alpha = read_portrait(opt.foto)
+    rgb, alpha = read_portrait(opt.photo)
     report(5, 'Detecting faces and orientation…')
     angle, faces, side = orient(rgb, opt.rotate, opt.min_face)
     print(f'{len(faces)} face(s). Rotation {angle:.1f}°. Output {n} × {n}.', flush=True)
@@ -959,7 +959,7 @@ def project_photo(lum, alpha, light, angle, progress: ProgressCallback | None = 
     for row in range(0, height, 64):
         if progress:
             progress(
-                45 + 45 * row // height, f'Projecting the photo onto the Moon ({row} de {height} linhas)…'
+                45 + 45 * row // height, f'Projecting the photo onto the Moon ({row} of {height} rows)…'
             )
         end = min(row + 64, height)
         lat = (0.5 - (np.arange(row, end, dtype='f') + 0.5) / height)[:, None] * np.pi
@@ -1015,7 +1015,7 @@ def prepare_moon(
     """Composes the Moon using angular width in degrees and opacity in percent."""
     if not 0 < angle <= 180 or not 0 <= opacity <= 100:
         raise ValueError(
-            'A largura deve estar entre 0 (exclusivo) e 180°, e a opacidade entre 0 e 100%.'
+            'Angular width must be greater than 0° and at most 180°. Opacity must be between 0% and 100%.'
         )
     validate_center(latitude, longitude)
     size = (width, width // 2)
@@ -1377,7 +1377,7 @@ class MoonApp:
             return
         updates = SimpleQueue()
         self.run(
-            'Verificando mapas lunares…',
+            'Checking lunar maps…',
             lambda: verify_lunar_assets(self.folder, lambda n, msg: updates.put((n, msg))),
             done,
             updates,
@@ -2055,7 +2055,7 @@ class MoonApp:
 
     def treat(self):
         opt = argparse.Namespace(
-            foto=self.path('photo'),
+            photo=self.path('photo'),
             mask=None,
             resolution=None,
             rotate=self.number('rotate') if self.vars['rotate'].get().strip() else None,
@@ -2188,7 +2188,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument('foto', metavar='photo', type=Path)
+    p.add_argument('photo', type=Path)
     p.add_argument('-o', '--output', type=Path)
     p.add_argument('--model', choices=['portrait', 'isnet'], default='isnet')
     p.add_argument('--cuda', action='store_true')
