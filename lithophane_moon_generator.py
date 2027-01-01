@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Lithophane Moon Generator. Abra este arquivo sem argumentos para iniciar o Tkinter.
-Python 3.10 a 3.12.
+"""Lithophane Moon Generator. Run without arguments to open Tkinter.
+Python 3.10 through 3.12.
 
-A interface prepara o retrato, projeta-o na Lua e exporta o STL. Com uma
-fotografia como argumento, a linha de comando executa apenas o tratamento.
-A interface e a CLI compartilham process_portrait; prepare_moon produz os
-mapas da prévia e write_shell constrói a peça a partir desses mapas.
+The GUI prepares portraits, projects them onto lunar maps, and exports STL.
+With a photo argument, the CLI runs portrait treatment only.
+Both entry points share process_portrait. prepare_moon creates composition
+maps and write_shell builds the printable shell.
 
-Ao abrir, o verificador oferece a instalação das dependências ausentes.
-Uso: python lua_em_litofania.py photos/foto.jpg
-Prévia: python lua_em_litofania.py photos/foto.jpg --resolution 1200 --preview previa.png
-Settings: --rotate 45 (anti-horário), --zoom 1.05, --shift 0 -0.02
-(deslocamento do centro do enquadramento em frações do lado).
-Modelo padrão ISNet (~171 MiB). BiRefNet optional (--model portrait, ~928 MiB).
---mask aceita uma máscara branca sobre preto do tamanho da foto após EXIF.
---angle define a cobertura na Lua, não a rotação da câmera.
-For CUDA, use onnxruntime-gpu com as bibliotecas CUDA/cuDNN e marque a opção na interface.
-Os pesos são baixados uma vez para ~/.cache/portrait. The photo stays local.
-Confira a prévia, principalmente se a borda atravessar uma pessoa.
+Usage: python lithophane_moon_generator.py photos/test.jpg
+Preview: python lithophane_moon_generator.py photos/test.jpg --resolution 1200 --preview preview.png
+Settings: --rotate 45 (counterclockwise), --zoom 1.05, --shift 0 -0.02
+Shifts are expressed as fractions of the frame width.
+ISNet is the default model. BiRefNet is available with --model portrait.
+--mask accepts a white-on-black mask matching the EXIF-oriented photo.
+--angle sets lunar coverage.
+CUDA requires onnxruntime-gpu and the CUDA/cuDNN libraries.
+Models are cached in ~/.cache/portrait. Photos are processed locally.
+Check the preview when the crop crosses a person.
 """
 
 import argparse
@@ -43,8 +42,8 @@ try:
     from tkinter import filedialog, messagebox, ttk
 except ImportError:
     hint = (
-        'O aplicativo precisa do Tkinter. No instalador do Python para Windows, '
-        'selecione Modify e habilite “tcl/tk and IDLE”. No Linux, instale o '
+        'This application requires Tkinter. In the Windows Python installer, '
+        'select Modify and enable “tcl/tk and IDLE”. On Linux, install '
         'the Tkinter package for your Python distribution.'
     )
     if __name__ == '__main__' and sys.platform == 'win32':
@@ -91,12 +90,12 @@ def check_dependencies():
     if not missing:
         return True
     question = (
-        'Faltam os seguintes pacotes para a Lithophane Moon Generator:\n\n'
+        'The following packages are missing for Lithophane Moon Generator:\n\n'
         + ', '.join(missing)
         + f'\n\nPython: {sys.executable}\n\nInstall them now?'
     )
     if sys.argv[1:] and sys.stdin and sys.stdin.isatty():
-        if input(question + ' [s/N] ').strip().lower() not in ('s', 'sim'):
+        if input(question + ' [y/N] ').strip().lower() not in ('y', 'yes'):
             return False
         install_dependencies(missing)
     elif sys.argv[1:]:
@@ -113,10 +112,10 @@ def check_dependencies():
             prompt = ttk.Frame(dialog, padding=16)
             prompt.pack(fill='both', expand=True)
             ttk.Label(prompt, text=question, wraplength=580).pack(anchor='w')
-            ttk.Button(prompt, text='Instalar', command=lambda: consent.set(True)).pack(
+            ttk.Button(prompt, text='Install', command=lambda: consent.set(True)).pack(
                 side='left', pady=10
             )
-            ttk.Button(prompt, text='Sair', command=lambda: consent.set(False)).pack(
+            ttk.Button(prompt, text='Exit', command=lambda: consent.set(False)).pack(
                 side='left', padx=6
             )
             dialog.protocol('WM_DELETE_WINDOW', lambda: consent.set(False))
@@ -124,7 +123,7 @@ def check_dependencies():
             if not consent.get():
                 return False
             prompt.destroy()
-            ttk.Label(dialog, text='Instalando ' + ', '.join(missing), padding=16).pack()
+            ttk.Label(dialog, text='Installing ' + ', '.join(missing), padding=16).pack()
             progress = ttk.Progressbar(dialog, mode='indeterminate', length=320)
             progress.pack(padx=16, pady=(0, 16))
             progress.start()
@@ -174,7 +173,7 @@ def discover_input_paths(folder: Path) -> tuple[str, str, str]:
     """Suggests the photo, height map, and albedo map. Unmatched fields stay empty."""
     photos_dir = folder / 'photos'
     assets = folder / 'assets'
-    # Projetos antigos também podem guardar entradas na raiz ou fotos em assets.
+    # Older projects can also store inputs in the root or assets.
     files = sorted(path for path in folder.iterdir() if path.is_file())
     if assets.is_dir():
         files.extend(sorted(path for path in assets.iterdir() if path.is_file()))
@@ -265,7 +264,7 @@ def verify_lunar_assets(folder: Path, report: ProgressCallback) -> None:
             raise ValueError(f'Link for {name} was not found in references.txt.')
 
         def download(tmp):
-            report(100 * index // len(missing), f'Baixando {name}…')
+            report(100 * index // len(missing), f'Downloading {name}…')
             with urllib.request.urlopen(urls[name], timeout=60) as response, tmp.open('wb') as out:
                 total = int(response.headers.get('Content-Length') or 0)
                 received = 0
@@ -275,10 +274,10 @@ def verify_lunar_assets(folder: Path, report: ProgressCallback) -> None:
                     fraction = min(received / total, 1) if total else 0
                     report(
                         min(99, int(100 * (index + fraction) / len(missing))),
-                        f'Baixando {name} · {received // (1024 * 1024)} MiB',
+                        f'Downloading {name} · {received // (1024 * 1024)} MiB',
                     )
                 if total and received != total:
-                    raise OSError(f'Download incompleto de {name}.')
+                    raise OSError(f'Incomplete download of {name}.')
             if not lunar_asset_complete(tmp):
                 raise ValueError(f'The downloaded TIFF for {name} is incomplete or invalid.')
 
@@ -308,7 +307,7 @@ MODELS = {
 
 
 def model(name):
-    """Localiza os pesos ONNX no cache e verifica seu SHA-256 antes de usá-los."""
+    """Locates cached ONNX weights and verifies their SHA-256 before use."""
     url, expected = MODELS[name]
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / (name + '.onnx')
@@ -336,13 +335,13 @@ def model(name):
 
 
 def smooth(x):
-    """Transição de 0 a 1 com derivadas nulas nas extremidades da vinheta."""
+    """Smooth transition with zero derivatives at the vignette edges."""
     t = np.clip(x, 0, 1)
     return t * t * t * (10 + t * (6 * t - 15))
 
 
 def affine(shape, angle, side):
-    """Mapeia a foto para um quadrado onde a diagonal cabe em qualquer rotação."""
+    """Maps a photo into a square that accommodates its rotated diagonal."""
     h, w = shape[:2]
     scale = side / math.hypot(w, h)
     matrix = cv.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), float(angle), scale)
@@ -372,7 +371,7 @@ def orient(rgb, fixed, threshold):
         score, angle, faces = max(candidates, key=lambda v: v[0])
         if not len(faces):
             return 0, faces, side
-        # Apenas a orientação coletiva dá uma estimativa inicial.
+        # Estimate initial orientation from the group of faces.
         eyes = np.degrees(np.arctan2(faces[:, 7] - faces[:, 5], faces[:, 6] - faces[:, 4]))
         estimate = angle + np.median(eyes)
         thumb = cv.resize(small, (0, 0), fx=800 / max(rgb.shape), fy=800 / max(rgb.shape))
@@ -396,8 +395,8 @@ def segmentation_session(path, providers):
     import onnxruntime as ort
 
     if 'CUDAExecutionProvider' in providers and sys.platform == 'win32':
-        # O cuDNN carrega seus motores adicionais durante a primeira convolução.
-        # Disponibilizar os diretórios também para esse carregamento tardio.
+        # cuDNN loads additional engines during the first convolution.
+        # Expose directories for delayed loading.
         from importlib.metadata import PackageNotFoundError, distribution
 
         bins = []
@@ -452,7 +451,7 @@ def upright_mask(rgb, angle, opt):
         try:
             session = segmentation_session(path, ['CUDAExecutionProvider', *cpu])
         except Exception as exc:
-            print(f'Falha ao iniciar CUDA: {exc}', flush=True)
+            print(f'CUDA initialization failed: {exc}', flush=True)
     if session is None:
         session = segmentation_session(path, cpu)
 
@@ -493,12 +492,12 @@ def upright_mask(rgb, angle, opt):
 
 
 def clean(a):
-    # A interpolação contra o exterior da foto pode reduzir o alfa da margem.
+    # Interpolation outside the photo can reduce edge alpha.
     for turn in range(4):
         b = np.rot90(a, turn)
         for i in range(5):
             b[:, i] = np.maximum(b[:, i], b[:, 5] * 0.99)
-    # Refinar os vazios fechados com baixa confiança do primeiro plano.
+    # Refine enclosed low-confidence foreground holes.
     count, labels, stats, _ = cv.connectedComponentsWithStats((a < 0.957).astype('uint8'))
     interior = np.zeros(count, bool)
     interior[labels[a < 0.28]] = True
@@ -516,7 +515,7 @@ def mean(x, r):
 
 
 def matte(y, a, scale):
-    # Filtro guiado com regularização nos detalhes de baixa amplitude.
+    # Guided filter with regularization for low-amplitude detail.
     r = max(2, scale * 0.009)
     mu, p = mean(y, r), mean(a, r)
     coef = (mean(a * y, r) - mu * p) / (np.maximum(0, mean(y * y, r) - mu * mu) + 80)
@@ -525,7 +524,7 @@ def matte(y, a, scale):
 
 
 def tones(y, alpha, scale, intensity):
-    """Ajusta contraste em várias escalas usando o primeiro plano como referência."""
+    """Adjusts multiscale contrast using the foreground as reference."""
     def low(radius):
         k = max(1, round(radius * scale / 620))
         n, d = y * alpha, alpha
@@ -554,8 +553,8 @@ def tones(y, alpha, scale, intensity):
 
 
 def extend(gray, alpha, faces, mat, scale, enabled):
-    # Trabalhar em cada margem como se fosse a direita. Nunca escrever
-    # dentro da foto. Browse textura opaca junto ao corte superior.
+    # Process each edge as the right edge, writing outside the photo.
+    # Look for opaque texture beside the upper crop.
     pad = max(8, int(0.53 * scale))
     g, a = np.pad(gray, pad), np.pad(alpha, pad)
     h, w = gray.shape
@@ -604,8 +603,8 @@ def extend(gray, alpha, faces, mat, scale, enabled):
             q = d / np.maximum(1, radius)
             opacity = smooth((radius - d + 1) / max(3, s * 0.10))
             strip = im[start:end, -1:]
-            # Se a margem cruza a cabeça, escolher uma faixa escura do
-            # cabelo acima dela. Nunca replicar olhos, boca ou nariz.
+            # When the crop crosses a head, use a dark strip of
+            # hair above it. Avoid copying eyes, mouths, or noses.
             if near and n > 0.42 * scale:
                 axis = np.clip(width - 1 - (0.07 + 0.45 * t) * scale, 0, width - 1)
                 cols = axis.astype(int).ravel()
@@ -637,7 +636,7 @@ def extend(gray, alpha, faces, mat, scale, enabled):
                     fill = np.broadcast_to(strip, (n, s))
                     opacity *= 1 - smooth(d / max(2, 0.06 * scale))
             else:
-                # Desvanecer rapidamente cortes nas roupas.
+                # Fade clothing edges quickly.
                 fill = im[start:end, -s:][:, ::-1]
                 opacity *= 1 - smooth(d / max(2, 0.55 * s))
             dest = np.s_[pad + start : pad + end, pad + width : pad + width + s]
@@ -647,7 +646,7 @@ def extend(gray, alpha, faces, mat, scale, enabled):
 
 
 def frame(shape, angle, faces, side, alpha, opt):
-    """Calcula centro e largura do enquadramento nas coordenadas da foto rotacionada."""
+    """Calculates framing in rotated photo coordinates."""
     diag = math.hypot(*shape[:2])
     mat = affine(shape, angle, diag)
     boxes = faces[:, :4].astype('f') * (diag / side)
@@ -670,7 +669,7 @@ def frame(shape, angle, faces, side, alpha, opt):
         span = max((max(x + w) - min(x)) / 0.71, 2.16 * size, (max(y + h) - top) / 0.64)
         cy = top + 0.425 * span
     else:
-        print('Sem rosto detectado. Usando o primeiro plano. Confira --rotate e --mask.')
+        print('No face detected. Using the foreground. Check --rotate and --mask.')
         x, y = np.percentile(xx, [1, 99]) * diag / 800, np.percentile(yy, [1, 99]) * diag / 800
         cx, cy = np.mean(x), np.mean(y)
         span = max(np.ptp(x), np.ptp(y)) * 1.21
@@ -688,8 +687,8 @@ def chunk(f, kind, data):
 
 
 def export(path, n, gray, a, mat, boxes, cx, cy, span, pad, preview, progress=None):
-    """Grava o retrato em blocos de linhas, com luminância e alfa de 16 bits por canal."""
-    # Uma única amostragem bicúbica da luminância pré-multiplicada e do alfa.
+    """Writes row blocks with 16-bit luminance and alpha."""
+    # Bicubic sampling of premultiplied luminance and alpha.
     inv = cv.invertAffineTransform(mat).astype('f')
     gray *= a
     enc = zlib.compressobj(4)
@@ -723,8 +722,8 @@ def export(path, n, gray, a, mat, boxes, cx, cy, span, pad, preview, progress=No
             values[:, :, 0] = np.rint(lum * 257)
             values[:, :, 1] = np.rint(opacity * 65535)
             raw = values.view('uint8').reshape(len(dy), 4 * n)
-            # Filtro Sub do PNG: cada byte é relativo ao mesmo canal do pixel anterior.
-            # Luminância e alfa de 16 bits ocupam juntos quatro bytes por pixel.
+            # PNG Sub filter subtracts the corresponding byte in the preceding pixel.
+            # Luminance and alpha occupy four bytes per pixel.
             filtered = np.ones((len(dy), 4 * n + 1), np.uint8)
             filtered[:, 1:5] = raw[:, :4]
             np.subtract(raw[:, 4:], raw[:, :-4], out=filtered[:, 5:])
@@ -733,7 +732,7 @@ def export(path, n, gray, a, mat, boxes, cx, cy, span, pad, preview, progress=No
                 chunk(f, b'IDAT', data)
             if progress:
                 rows_done = row + len(dy)
-                progress(60 + 36 * rows_done // n, f'Gravando PNG ({rows_done} de {n} linhas)…')
+                progress(60 + 36 * rows_done // n, f'Writing PNG ({rows_done} of {n} rows)…')
         chunk(f, b'IDAT', enc.flush())
         chunk(f, b'IEND', b'')
     if preview:
@@ -756,11 +755,11 @@ def validate(path, n):
             any(a.getpixel((x, y)) for x in (0, n - 1) for y in (0, n - 1))
             or a.getextrema()[1] == 0
         ):
-            raise ValueError('Alfa fora do esperado.')
+            raise ValueError('Unexpected alpha values.')
 
 
 def portrait_output(opt):
-    """Valida o enquadramento e protege as entradas contra sobrescrita."""
+    """Validates framing and protects input files from overwriting."""
     if not 0 < opt.angle <= 180:
         raise ValueError('Angular width must be greater than 0° and no more than 180°.')
     if not all(math.isfinite(v) for v in (*opt.shift, opt.detail)) or (
@@ -791,12 +790,12 @@ def read_portrait(path: Path):
         rgb = np.array(im.convert('RGB'))
         alpha = np.asarray(im.convert('RGBA').getchannel('A'), dtype='f') / 255
     if min(rgb.shape[:2]) < 64 or max(rgb.shape[:2]) > 18000:
-        raise ValueError('A foto deve ter entre 64 e 18000 pixels por eixo.')
+        raise ValueError('Photo dimensions must be between 64 and 18000 pixels per axis.')
     return rgb, alpha
 
 
 def portrait_alpha(rgb, alpha, angle, opt):
-    """Prioriza a máscara manual, seguida do alfa da foto e do recorte automático."""
+    """Uses a manual mask, photo alpha, or automatic segmentation in that order."""
     if opt.mask:
         with Image.open(opt.mask) as mask:
             if mask.size != rgb.shape[1::-1]:
@@ -808,7 +807,7 @@ def portrait_alpha(rgb, alpha, angle, opt):
 
 
 def process_portrait(opt: argparse.Namespace, progress: ProgressCallback | None = None) -> Path:
-    """Executa o mesmo tratamento para Tkinter e CLI. Só publica o PNG validado."""
+    """Runs shared GUI and CLI treatment and publishes validated PNGs."""
 
     def report(percent, label):
         if progress:
@@ -822,9 +821,9 @@ def process_portrait(opt: argparse.Namespace, progress: ProgressCallback | None 
     report(5, 'Detecting faces and orientation…')
     angle, faces, side = orient(rgb, opt.rotate, opt.min_face)
     print(f'{len(faces)} face(s). Rotation {angle:.1f}°. Output {n} × {n}.', flush=True)
-    report(15, 'Preparando o recorte do primeiro plano…')
+    report(15, 'Preparing the foreground mask…')
     alpha = portrait_alpha(rgb, alpha, angle, opt)
-    report(40, 'Calculando o enquadramento…')
+    report(40, 'Calculating framing…')
     mat, boxes, cx, cy, span, size = frame(rgb.shape, angle, faces, side, alpha, opt)
     y = cv.transform(rgb.astype('f'), np.float32([[0.34, 0.55, 0.11]]))
     del rgb
@@ -841,16 +840,16 @@ def process_portrait(opt: argparse.Namespace, progress: ProgressCallback | None 
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
     try:
-        report(60, 'Gravando PNG…')
+        report(60, 'Writing PNG…')
         export(tmp, n, g, a, mat, boxes, cx, cy, span, pad, opt.preview, progress)
         del g, a
-        report(97, 'Validando o PNG…')
+        report(97, 'Validating PNG…')
         validate(tmp, n)
         tmp.replace(path)
         report(100, 'Portrait saved.')
     finally:
         tmp.unlink(missing_ok=True)
-    print('PNG Gray + Alpha, 16 bits por canal:', path.resolve())
+    print('PNG Gray + Alpha, 16 bits per channel:', path.resolve())
 
     return path
 
@@ -859,14 +858,14 @@ def process_portrait(opt: argparse.Namespace, progress: ProgressCallback | None 
 
 
 class MoonMaps(NamedTuple):
-    """Mapas equiretangulares alinhados, indexados por latitude e longitude."""
+    """Aligned equirectangular maps indexed by latitude and longitude."""
 
-    light: np.ndarray  # Luminosidade de 0 a 1 para calcular a espessura da parede.
-    relief: np.ndarray  # Deslocamento externo expresso como fração do raio.
+    light: np.ndarray  # Brightness from 0 to 1 determines wall thickness.
+    relief: np.ndarray  # External displacement as a fraction of radius.
 
 
 class PreparedMoon(NamedTuple):
-    """Resultado reutilizado ao alternar o relevo do STL sem reprojetar a foto."""
+    """Reusable composition for switching relief without projecting again."""
 
     light: np.ndarray
     relief: np.ndarray
@@ -890,7 +889,7 @@ def unit_gray(data):
     if data.ndim == 3:
         data = cv.cvtColor(data, cv.COLOR_BGR2GRAY)
     if data.dtype not in (np.uint8, np.uint16):
-        raise ValueError('Use mapas de 8 ou 16 bits sem sinal.')
+        raise ValueError('Use unsigned 8-bit or 16-bit maps.')
     return data.astype('f') / np.iinfo(data.dtype).max
 
 
@@ -943,7 +942,7 @@ def validate_center(latitude, longitude):
 
 def project_photo(lum, alpha, light, angle, progress: ProgressCallback | None = None,
                   *, latitude=0, longitude=0):
-    """Projeta em blocos para limitar memória e coleta as distribuições de tons locais."""
+    """Projects in blocks and gathers local tone distributions."""
     height, width = light.shape
     h, w = lum.shape
     lon = ((np.arange(width, dtype='f') + 0.5) / width - 0.5) * (2 * np.pi)
@@ -964,7 +963,7 @@ def project_photo(lum, alpha, light, angle, progress: ProgressCallback | None = 
             )
         end = min(row + 64, height)
         lat = (0.5 - (np.arange(row, end, dtype='f') + 0.5) / height)[:, None] * np.pi
-        # Base local da foto: leste à direita, norte no topo, centro voltado à câmera.
+        # Local basis points east to the right and north upward.
         meridian = np.cos(lat) * cos_lon
         x = (w - 1) / 2 + scale * np.cos(lat) * sin_lon
         y = (h - 1) / 2 - scale * (equator * np.sin(lat) - north * meridian)
@@ -976,7 +975,7 @@ def project_photo(lum, alpha, light, angle, progress: ProgressCallback | None = 
             continue
         tones = projected[row:end]
         np.divide(cv.remap(lum, x, y, cv.INTER_LINEAR), mask, out=tones, where=visible)
-        # Cada amostra pesa pela transparência e pela área que ocupa na esfera.
+        # Weight samples by transparency and spherical area.
         weights = (mask * np.cos(lat))[visible]
         for values, hist in ((tones, photo_hist), (light[row:end], moon_hist)):
             indices = np.rint(values[visible].clip(0, 1) * (bins - 1)).astype(np.int32)
@@ -986,7 +985,7 @@ def project_photo(lum, alpha, light, angle, progress: ProgressCallback | None = 
 
 
 def match_lunar_tones(projected, photo_hist, moon_hist):
-    """Ajusta a imagem projetada no próprio array antes de aplicar a opacidade."""
+    """Adjusts projected tones in place before applying opacity."""
 
     def percentiles(hist):
         cdf = hist.cumsum()
@@ -994,7 +993,7 @@ def match_lunar_tones(projected, photo_hist, moon_hist):
 
     low, mid, high = percentiles(photo_hist)
     moon_low, moon_mid, moon_high = percentiles(moon_hist)
-    # Limitar o ganho evita amplificar ruído ou apagar detalhes em regiões uniformes.
+    # Limit gain to preserve uniform regions and avoid amplifying noise.
     gain = np.clip((moon_high - moon_low) / (high - low), 0.25, 3) if high > low else 1.0
     projected -= mid
     projected *= gain
@@ -1013,7 +1012,7 @@ def prepare_moon(
     progress: ProgressCallback | None = None,
     *, latitude=0, longitude=0,
 ) -> PreparedMoon:
-    """Combina a foto com a Lua. O ângulo é a largura equatorial em graus e a opacidade é percentual."""
+    """Composes the Moon using angular width in degrees and opacity in percent."""
     if not 0 < angle <= 180 or not 0 <= opacity <= 100:
         raise ValueError(
             'A largura deve estar entre 0 (exclusivo) e 180°, e a opacidade entre 0 e 100%.'
@@ -1023,7 +1022,7 @@ def prepare_moon(
     if progress:
         progress(0, 'Reading the height map…')
     relief = read_lunar_map(height_path, size)
-    # Escala relativa para mapas de elevação sem metadados de unidades.
+    # Relative scaling for maps without elevation units.
     relief -= relief.min()
     relief *= 0.012 / max(float(relief.max()), 1e-10)
     relief -= relief.mean()
@@ -1048,8 +1047,8 @@ def prepare_moon(
     coverage *= opacity / 100
     light += coverage * (projected - light)
     relief *= 1 - coverage
-    # Reutiliza o buffer da projeção para guardar o baixo-relevo optional do STL.
-    # As duas paredes usam o mesmo mapa selenográfico, visto de fora.
+    # Reuse the projection buffer for optional STL relief.
+    # Both walls use the same lunar map viewed from outside.
     np.subtract(neutral_tone, projected, out=projected)
     projected *= coverage
     projected *= 0.024
@@ -1073,7 +1072,7 @@ def compose_moon(
 
 
 def sample_map(data, lon, lat):
-    """Amostra o mapa por ângulos em radianos, com longitude contínua na emenda."""
+    """Samples radian coordinates with continuous longitude across the seam."""
     h, w = data.shape
     x, y = np.broadcast_arrays(
         (lon / (2 * np.pi) + 0.5) * w - 0.5, np.clip((0.5 - lat / np.pi) * h - 0.5, 0, h - 1)
@@ -1085,7 +1084,7 @@ def sample_map(data, lon, lat):
 
 
 def lunar_coordinates(east, up, front, latitude, longitude):
-    """Converte eixos da peça (direita, topo, frente do retrato) em ângulos lunares."""
+    """Converts part axes to lunar coordinates."""
     tilt = math.radians(latitude)
     north, equator = math.sin(tilt), math.cos(tilt)
     lon = math.radians(longitude) + np.arctan2(east, equator * front - north * up)
@@ -1094,7 +1093,7 @@ def lunar_coordinates(east, up, front, latitude, longitude):
 
 
 def front_view_grid(size: int, latitude=0, longitude=0):
-    """Converte a vista ortográfica local em longitude e latitude do mapa lunar."""
+    """Converts the orthographic view into lunar map coordinates."""
     axis = (np.arange(size, dtype='f') + 0.5 - size / 2) / (size * 0.45)
     x, y = np.meshgrid(axis, -axis)
     z2 = 1 - x * x - y * y
@@ -1114,13 +1113,13 @@ def moon_preview(light, relief, latitude=0, longitude=0):
 
 
 def wall_thickness(light, minimum_mm, maximum_mm):
-    """Converte luminosidade normalizada em espessura radial: branco = mínimo."""
+    """Converts brightness into radial thickness. White gives minimum thickness."""
     return maximum_mm - (maximum_mm - minimum_mm) * light
 
 
 def print_preview(maps, external, illuminated, diameter_cm, opening, thin, thick, size=260,
                   *, latitude=0, longitude=0):
-    """Vista frontal dos mapas da peça. A transmissão é uma aproximação visual."""
+    """Renders the part maps with approximate light transmission."""
     x, y, z, visible, lon, lat = front_view_grid(size, latitude, longitude)
     height = sample_map(maps.relief, lon, lat)
     if external and maps.portrait_relief is not None:
@@ -1129,8 +1128,8 @@ def print_preview(maps, external, illuminated, diameter_cm, opening, thin, thick
         thickness = wall_thickness(sample_map(maps.light, lon, lat), thin, thick)
         brightness = 255 * np.exp(-0.55 * thickness)
     else:
-        # Normais da superfície, iluminada do alto à esquerda. O albedo não
-        # entra nesta vista: em material opaco, o retrato só aparece em relevo.
+        # Surface normals are illuminated from above-left.
+        # Opaque rendering shows geometric relief.
         points = np.stack((x, y, z), axis=-1) * (1 + height[..., None])
         normals = np.cross(np.gradient(points, axis=0), np.gradient(points, axis=1))
         normals /= np.maximum(np.linalg.norm(normals, axis=-1, keepdims=True), 1e-8)
@@ -1146,7 +1145,7 @@ def print_preview(maps, external, illuminated, diameter_cm, opening, thin, thick
 
 
 def shell_scale(relief, diameter_cm, thin, thick, opening, segments):
-    """Validação comum à prévia e à exportação; devolve a escala radial em mm."""
+    """Validates dimensions and returns radial scale in millimeters."""
     radius = diameter_cm * 5
     if not 0 < thin <= thick or not 0 < opening / 2 < radius or not 96 <= segments <= 2048:
         raise ValueError(
@@ -1159,20 +1158,20 @@ def shell_scale(relief, diameter_cm, thin, thick, opening, segments):
 
 
 def base_cut_height(relief, scale, thick, opening):
-    """Plano horizontal onde até a menor esfera interna comporta o furo nominal."""
+    """Finds a horizontal plane where the smallest inner sphere fits the opening."""
     inner_radius = scale * (1 + float(relief.min())) - thick
     return -math.sqrt(inner_radius**2 - (opening / 2)**2)
 
 
 def build_shell_surfaces(maps, diameter_cm, thin, thick, opening, segments, *, center=(0, 0)):
-    """Calcula os anéis das duas superfícies e seus polos em milímetros."""
+    """Calculates surface rings and poles in millimeters."""
     light, relief = maps
     factor = shell_scale(relief, diameter_cm, thin, thick, opening, segments)
     radius = diameter_cm * 5
     lon = np.linspace(-np.pi, np.pi, segments, endpoint=False)[None, :]
 
     def radial(lat, inside):
-        # Amostrar o globo já orientado antes do corte mantém o retrato de pé sobre o furo.
+        # Orient the globe before cutting to keep the portrait above the opening.
         if center == (0, 0):
             map_lon, map_lat = lon, lat
         else:
@@ -1188,7 +1187,7 @@ def build_shell_surfaces(maps, diameter_cm, thin, thick, opening, segments, *, c
         plane = base_cut_height(relief, factor, thick, opening)
         lo = np.full_like(lon, -np.pi / 2)
         hi = np.zeros_like(lon)
-        # Interseção de cada meridiano com o mesmo plano paralelo à mesa.
+        # Intersect meridians with the same horizontal plane.
         for _ in range(27):
             mid = (lo + hi) / 2
             below = radial(mid, inside) * np.sin(mid) < plane
@@ -1201,7 +1200,7 @@ def build_shell_surfaces(maps, diameter_cm, thin, thick, opening, segments, *, c
         z = np.maximum(r * np.sin(lat) - plane, 0)
         z[0] = 0
         if inside:
-            # Transição interna até o furo circular; o anel plano fecha a parede na mesa.
+            # Transition to the circular opening and close the base with a flat ring.
             blend = np.clip(1 - z / thick, 0, 1)
             xy -= (xy[0].copy() - opening / 2) * blend**2
             xy[0] = opening / 2
@@ -1210,7 +1209,7 @@ def build_shell_surfaces(maps, diameter_cm, thin, thick, opening, segments, *, c
         return rings, pole
 
     outer, top = surface(False)
-    # Ajustar a largura impressa da malha já amostrada, mantendo o furo em mm.
+    # Adjust horizontal width while preserving the opening diameter.
     for _ in range(3):
         measured = np.ptp(outer[:, :, :2].reshape(-1, 2), axis=0).max()
         if abs(measured - 2 * radius) < 0.001:
@@ -1222,7 +1221,7 @@ def build_shell_surfaces(maps, diameter_cm, thin, thick, opening, segments, *, c
 
 
 def shell_triangle_blocks(surfaces):
-    """Triangulação comum à prévia e ao STL, com as normais internas voltadas à cavidade."""
+    """Shared preview and STL triangulation with inner normals facing the cavity."""
     outer, top, inner, ceiling = surfaces
     def block(a, b, c):
         return np.stack(np.broadcast_arrays(a, b, c), axis=-2).reshape(-1, 3, 3)
@@ -1279,7 +1278,7 @@ class MeshPreview(NamedTuple):
 
 
 def write_shell(path, maps, diameter_cm, thin, thick, opening, segments, *, center=(0, 0)):
-    """Grava um STL binário em mm. Apenas o diâmetro externo é recebido em cm."""
+    """Writes binary STL in millimeters. Outer diameter is supplied in centimeters."""
     surfaces = build_shell_surfaces(maps, diameter_cm, thin, thick, opening, segments, center=center)
     record = np.dtype([('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')])
     count = 4 * len(surfaces[0]) * segments
@@ -1298,7 +1297,7 @@ def write_shell(path, maps, diameter_cm, thin, thick, opening, segments, *, cent
 
 
 class MoonApp:
-    """Coordena os controles do Tkinter e entrega o cálculo às funções de processamento."""
+    """Coordinates Tkinter controls and processing functions."""
 
     def __init__(self, root, folder=None):
         self.root = root
@@ -1307,7 +1306,7 @@ class MoonApp:
         self.exports_dir = self.folder / 'exports'
         for directory in ('assets', 'photos', 'exports'):
             (self.folder / directory).mkdir(exist_ok=True)
-        # Instâncias simultâneas não devem sobrescrever nem apagar o retrato umas das outras.
+        # Each session owns its temporary portrait.
         self.session_temp = tempfile.TemporaryDirectory(prefix='lunar-lithophane-')
         self.default_output = Path(self.session_temp.name) / 'Portrait treated.png'
         self.defaults = {}
@@ -1331,7 +1330,7 @@ class MoonApp:
         root.after_idle(self.verify_assets)
 
     def configure_styles(self):
-        # Clam permite aplicar a mesma cor de ação no Windows e mantém o foco do ttk.
+        # Clam provides consistent action colors and keyboard focus.
         from tkinter import font as tkfont
 
         style = ttk.Style(self.root)
@@ -1416,7 +1415,7 @@ class MoonApp:
         return all(Path(self.vars[key].get()).is_file() for key in ('height', 'albedo'))
 
     def disclosure(self, parent, title, opened=False, inline_column=None):
-        """Cria um grupo recolhível e mantém a navegação por teclado do botão Tk."""
+        """Creates a collapsible group with keyboard navigation."""
         header = ttk.Button(parent, style='Quiet.TButton')
         if inline_column is None:
             header.grid(columnspan=3, sticky='w', pady=2)
@@ -1509,13 +1508,13 @@ class MoonApp:
         ]
         for key, label, initial in fields:
             self.field(self.treatment_fields, key, label, initial)
-        self.check(self.treatment_fields, 'extend', 'Estender as bordas recortadas', True)
+        self.check(self.treatment_fields, 'extend', 'Extend cropped edges', True)
         self.advanced_fields, _ = self.disclosure(self.treatment_fields, 'Advanced settings')
         self.field(self.advanced_fields, 'face', 'Minimum relative face size (0 to 1)', '0.4')
         self.field(
             self.advanced_fields,
             'model',
-            'Modelo de recorte',
+            'Segmentation model',
             'isnet',
             choices=('isnet', 'portrait'),
         )
@@ -1620,7 +1619,7 @@ class MoonApp:
         self.mesh_preview.bind('<Button-4>', self.zoom_orbit)
         self.mesh_preview.bind('<Button-5>', self.zoom_orbit)
         self.orbit_tools = ttk.Frame(preview_panel)
-        ttk.Label(self.orbit_tools, text='Arraste para girar · Roda para zoom').pack()
+        ttk.Label(self.orbit_tools, text='Drag to rotate · Scroll to zoom').pack()
         ttk.Button(self.orbit_tools, text='Return to portrait', command=self.reset_orbit).pack()
         self.export_button = self.button(self.mesh, 'Export STL…', self.stl)
         self.export_button.configure(style='Primary.TButton')
@@ -1719,14 +1718,14 @@ class MoonApp:
             try:
                 action()
             except Exception as exc:
-                messagebox.showerror('Confira os dados', str(exc), parent=self.root)
+                messagebox.showerror('Check input', str(exc), parent=self.root)
 
         button = ttk.Button(page, text=label, command=invoke)
         button.grid(columnspan=3, sticky='w', pady=8)
         return button
 
     def changed(self, key):
-        """Invalida apenas o que depende do controle: peça, composição ou retrato."""
+        """Invalidates results affected by the edited control."""
         if self.setting_location:
             return
         if key in ('site', 'latitude', 'longitude'):
@@ -1746,8 +1745,8 @@ class MoonApp:
             return
         if key in ('height', 'albedo') and not self.map_paths_ready():
             self.set_maps_open(True)
-        # A resolução automática é definida ao tratar. A projeção reutiliza esse PNG
-        # mesmo quando o usuário altera a largura angular na composição.
+        # Treatment selects resolution. Reuse its PNG
+        # when composition width changes.
         affects_treatment = (
             key == 'photo'
             or key in self.defaults[self.treatment_fields]
@@ -1755,7 +1754,7 @@ class MoonApp:
         )
         if key == 'photo' or (affects_treatment and self.treated is not None):
             if key != 'photo' and self.treated != self.default_output:
-                return  # O retrato importado independe dos ajustes do recorte.
+                return  # Imported portraits are independent of treatment settings.
             self.treated = None
             self.has_moon_preview = False
             self.save_portrait_button.state(['disabled'])
@@ -1767,7 +1766,7 @@ class MoonApp:
         self._invalidate_composition()
 
     def _invalidate_composition(self):
-        """Bloqueia as exportações até que a próxima prévia produza mapas atuais."""
+        """Disables exports until the composition is updated."""
         self.maps = None
         self.orbit_mesh = self.orbit_key = None
         self.orbit_tools.pack_forget()
@@ -1783,7 +1782,7 @@ class MoonApp:
             )
 
     def show_source_photo(self):
-        """Mostra uma miniatura orientada sem guardar a fotografia inteira na interface."""
+        """Displays an oriented thumbnail without retaining the full photo."""
         path = Path(self.vars['photo'].get())
         self.preview_button.configure(text='Preview')
         try:
@@ -1791,7 +1790,7 @@ class MoonApp:
                 image.thumbnail((400, 400))
                 preview = ImageOps.exif_transpose(image)
         except (OSError, ValueError, Image.DecompressionBombError):
-            # O campo também pode conter um caminho incompleto durante a digitação.
+            # Paths may be incomplete while the user types.
             self.preview_source = None
             self.preview.configure(image='')
             self.preview.image = None
@@ -1799,7 +1798,7 @@ class MoonApp:
             return
         self.show_image(preview)
         self.preview_note.configure(text=f'Original photo · {path.name}', style='TLabel')
-        self.status.set('Fotografia selecionada. Clique em Treat photo para preparar o retrato.')
+        self.status.set('Photo selected. Click Treat photo to prepare the portrait.')
 
     def schedule_print_preview(self):
         if self.print_preview_job is not None:
@@ -1906,7 +1905,7 @@ class MoonApp:
         return filedialog.askopenfilename(
             parent=self.root, title=title, initialdir=str(directory),
             initialfile=path.name if path.is_file() else '',
-            filetypes=[('Imagens', tuple(patterns))],
+            filetypes=[('Images', tuple(patterns))],
         )
 
     def destination(self, name):
@@ -1914,7 +1913,7 @@ class MoonApp:
         chosen = filedialog.asksaveasfilename(
             parent=self.root, title='Save as', initialdir=str(self.exports_dir),
             initialfile=name, defaultextension=suffix,
-            filetypes=[('Imagem PNG' if suffix == '.png' else 'Malha STL', '*' + suffix)],
+            filetypes=[('PNG image' if suffix == '.png' else 'STL mesh', '*' + suffix)],
         )
         if not chosen:
             return None
@@ -1939,7 +1938,7 @@ class MoonApp:
             self.run(
                 'Saving portrait…',
                 lambda: atomic_save(path, lambda tmp: self.copy_portrait_png(source, tmp)),
-                lambda _: self.status.set(f'Portrait saved em {path}.'),
+                lambda _: self.status.set(f'Portrait saved to {path}.'),
             )
 
     def cancel_progress_hide(self):
@@ -1952,7 +1951,7 @@ class MoonApp:
         self.progress_frame.pack_forget()
 
     def _disable_processing_controls(self):
-        """Guarda os estados originais, inclusive readonly, para restaurá-los após o cálculo."""
+        """Saves widget states for restoration after processing."""
         controls = []
         children = list(self.workspace.winfo_children())
         while children:
@@ -1979,11 +1978,11 @@ class MoonApp:
             self.status.set(stage)
 
     def run(self, label, work, done, updates=None):
-        """Executa o cálculo na thread de trabalho e atualiza widgets apenas na thread do Tk."""
+        """Runs work in a thread and updates widgets on the Tk thread."""
         if self.busy:
             return
-        # Validar uma edição pendente antes de guardar os estados dos botões.
-        # Caso contrário, salvar o PNG pode restaurar "Exportar STL" desabilitado.
+        # Validate pending edits before saving button states.
+        # This prevents restoring an outdated export button state.
         if self.print_preview_job is not None:
             self.root.after_cancel(self.print_preview_job)
             self.refresh_print_preview()
@@ -2019,7 +2018,7 @@ class MoonApp:
                 if updates is not None:
                     self.progress_hide_job = self.root.after(1400, self.hide_finished_progress)
             except Exception as exc:
-                self.status.set('A etapa falhou. Confira a mensagem e tente novamente.')
+                self.status.set('Processing failed. Check the message and try again.')
                 messagebox.showerror('Processing failed', str(exc), parent=self.root)
 
         self.root.after(120, poll)
@@ -2030,7 +2029,7 @@ class MoonApp:
             if image.format != 'PNG':
                 ImageOps.exif_transpose(image).convert('RGBA').save(target, format='PNG')
                 return
-        shutil.copyfile(source, target)  # Preserva alfa e profundidade do PNG original.
+        shutil.copyfile(source, target)  # Preserve the original PNG alpha and bit depth.
 
     def import_portrait(self):
         chosen = self.pick_file('Import treated photo', IMAGE_PATTERNS, self.photos_dir)
@@ -2038,10 +2037,10 @@ class MoonApp:
             self.activate_portrait(Path(chosen), 'Portrait imported')
 
     def activate_portrait(self, path, label):
-        # Valida antes de substituir o retrato e invalidar a composição anterior.
+        # Validate the image before replacing the active portrait.
         with Image.open(path) as img:
             if img.format not in ('JPEG', 'PNG', 'BMP', 'WEBP', 'GIF', 'TIFF'):
-                raise ValueError('Selecione uma imagem PNG, JPEG, BMP, WebP, GIF ou TIFF.')
+                raise ValueError('Select a PNG, JPEG, BMP, WebP, GIF, or TIFF image.')
             img.thumbnail((320, 320))
             preview = ImageOps.exif_transpose(img)
         self.treated = path
@@ -2076,7 +2075,7 @@ class MoonApp:
 
         def done(path):
             self.activate_portrait(path, 'Portrait treated')
-            device = ' Recorte processado com CUDA.' if opt.used_cuda else ''
+            device = ' Cropping processed with CUDA.' if opt.used_cuda else ''
             if opt.used_cpu_fallback:
                 device = ' Cropping was processed on the CPU because CUDA was unavailable.'
             self.status.set(
@@ -2104,7 +2103,7 @@ class MoonApp:
         latitude, longitude = self.number('latitude'), self.number('longitude')
         validate_center(latitude, longitude)
         if opacity and (photo is None or not photo.is_file()):
-            raise ValueError('Trate a foto ou clique em Import treated photo antes de compor a Lua.')
+            raise ValueError('Treat or import a photo before composing the Moon.')
         height, albedo = self.path('height'), self.path('albedo')
         updates = SimpleQueue()
 
@@ -2137,10 +2136,10 @@ class MoonApp:
         self.run('Reading the height map…', work, done, updates)
 
     def composition_stem(self):
-        """Recupera o nome original quando o tratamento usa o PNG temporário da sessão."""
+        """Uses the original filename when treatment produces a temporary PNG."""
         if self.treated == self.default_output:
             return Path(self.vars['photo'].get()).stem
-        return self.treated.stem if self.treated else 'Lua'
+        return self.treated.stem if self.treated else 'Moon'
 
     def save_image(self):
         if self.maps is None:
@@ -2157,7 +2156,7 @@ class MoonApp:
         self.run(
             'Saving the final image…',
             work,
-            lambda _: self.status.set(f'Imagem final salva em {path}.'),
+            lambda _: self.status.set(f'Final image saved to {path}.'),
         )
 
     def stl(self):
@@ -2182,14 +2181,14 @@ class MoonApp:
             )
 
 
-# Pontos de entrada · aplicativo e tratamento pela linha de comando
+# Application and portrait CLI entry points
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument('foto', type=Path)
+    p.add_argument('foto', metavar='photo', type=Path)
     p.add_argument('-o', '--output', type=Path)
     p.add_argument('--model', choices=['portrait', 'isnet'], default='isnet')
     p.add_argument('--cuda', action='store_true')
@@ -2208,7 +2207,7 @@ def main(argv=None):
 
 
 def launch_gui():
-    """Inicia a janela depois que o verificador de dependências libera a execução."""
+    """Starts the GUI after checking dependencies."""
     window = tk.Tk()
     try:
         MoonApp(window)

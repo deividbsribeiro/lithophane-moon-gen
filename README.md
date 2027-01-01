@@ -23,12 +23,12 @@ The application checks dependencies at startup and asks before installing missin
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe lua_em_litofania.py
+.\.venv\Scripts\python.exe lithophane_moon_generator.py
 ```
 
 ## Quick start
 
-1. Run `py -3.12 lua_em_litofania.py`.
+1. Run `py -3.12 lithophane_moon_generator.py`.
 2. In **Files**, choose a photograph. Put images in `photos/` for convenient discovery, or use **Browse**.
 3. Click **Treat photo**. Adjust rotation or zoom and treat it again if needed. Use **Import treated photo** when the portrait is already prepared.
 4. In **Moon composition**, choose the location, angular width, and opacity, then click **Preview**. Use **Update preview** after changing a setting.
@@ -72,8 +72,8 @@ The lunar maps are downloaded from the [NASA CGI Moon Kit](https://science.nasa.
 With a photo argument, the script runs only the portrait treatment:
 
 ```powershell
-py -3.12 lua_em_litofania.py photos/test.jpg -o test_edited.png --preview preview.png
-py -3.12 lua_em_litofania.py --help
+py -3.12 lithophane_moon_generator.py photos/test.jpg -o test_edited.png --preview preview.png
+py -3.12 lithophane_moon_generator.py --help
 ```
 
 ## Validation
