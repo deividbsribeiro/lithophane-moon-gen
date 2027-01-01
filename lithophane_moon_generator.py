@@ -84,11 +84,45 @@ def install_dependencies(packages):
 
 
 def check_dependencies():
+    if not sys.argv[1:]:
+        prompt = tk.Tk()
+        prompt.withdraw()
+        try:
+            if getattr(sys, 'frozen', False):
+                folder = Path(sys.executable).resolve().parent
+                allowed = {Path(sys.executable).name, 'assets', 'photos', 'exports'}
+                unexpected = [p.name for p in folder.iterdir() if p.name not in allowed]
+                if unexpected:
+                    messagebox.showerror(
+                        'Use a dedicated folder',
+                        'Move this executable to an empty folder before opening it. '
+                        'Only the executable and its assets, photos, and exports folders '
+                        'may be present.\n\nOther items found:\n' + '\n'.join(unexpected[:10]),
+                        parent=prompt,
+                    )
+                    return False
+            if not messagebox.askyesno(
+                'Initialize application',
+                'Check dependencies and prepare the application folders?\n\n'
+                'The executable includes its runtime dependencies. Missing packages '
+                'in the Python version require a separate installation confirmation. '
+                'Downloads will require your permission.',
+                parent=prompt, default='no',
+            ):
+                return False
+        finally:
+            prompt.destroy()
     missing = [
         pkg for module, pkg in DEPENDENCIES.items() if importlib.util.find_spec(module) is None
     ]
     if not missing:
         return True
+    if getattr(sys, 'frozen', False):
+        messagebox.showerror(
+            'Incomplete application',
+            'The executable is missing bundled dependencies. Download a complete build.',
+        )
+        return False
     question = (
         'The following packages are missing for Lithophane Moon Generator:\n\n'
         + ', '.join(missing)
@@ -1301,7 +1335,8 @@ class MoonApp:
 
     def __init__(self, root, folder=None):
         self.root = root
-        self.folder = Path(folder).resolve() if folder else Path(__file__).resolve().parent
+        entry_point = sys.executable if getattr(sys, 'frozen', False) else __file__
+        self.folder = Path(folder).resolve() if folder else Path(entry_point).resolve().parent
         self.photos_dir = self.folder / 'photos'
         self.exports_dir = self.folder / 'exports'
         for directory in ('assets', 'photos', 'exports'):
@@ -1318,6 +1353,9 @@ class MoonApp:
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.busy = False
         root.title('Lithophane Moon Generator')
+        icon = Path(__file__).resolve().parent / 'resources' / 'moon.ico'
+        if icon.is_file():
+            root.iconbitmap(str(icon))
         root.minsize(700, 510)
         self.progress_hide_job = None
         self.configure_styles()
@@ -1370,10 +1408,19 @@ class MoonApp:
                 if not self.vars[key].get():
                     self.vars[key].set(str(assets / name))
             self.set_maps_open(not self.map_paths_ready())
-        self.status.set('Maps are ready. Check the files to begin.')
+            self.status.set('Maps are ready. Check the files to begin.')
 
         if all(lunar_asset_complete(assets / name) for name in LUNAR_ASSETS):
             done(None)
+            return
+        if not messagebox.askyesno(
+            'Download lunar maps',
+            'Download missing or incomplete NASA lunar maps into assets?\n\n'
+            'The two maps total approximately 738 MiB. You can choose No and '
+            'select your own maps using Browse.',
+            parent=self.root, default='no',
+        ):
+            self.status.set('Map download declined. Select local maps to continue.')
             return
         updates = SimpleQueue()
         self.run(
@@ -2054,6 +2101,17 @@ class MoonApp:
         self.status.set(f'{label}. Click Preview to inspect the Moon.')
 
     def treat(self):
+        required_models = ['yunet', self.vars['model'].get()]
+        missing_models = [name for name in required_models if not (CACHE / (name + '.onnx')).is_file()]
+        if missing_models and not messagebox.askyesno(
+            'Download portrait models',
+            'Photo treatment needs these models: ' + ', '.join(missing_models) +
+            '.\n\nDownload them to the model cache? The segmentation model may '
+            'require hundreds of megabytes.',
+            parent=self.root, default='no',
+        ):
+            self.status.set('Model download declined.')
+            return
         opt = argparse.Namespace(
             photo=self.path('photo'),
             mask=None,

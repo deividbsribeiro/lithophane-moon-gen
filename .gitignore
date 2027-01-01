@@ -4,4 +4,8 @@ __pycache__/
 assets/*.tif
 assets/*.tiff
 exports/*
+build/
+dist/
+*.spec
+!windows.spec
 

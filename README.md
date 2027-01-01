@@ -1,10 +1,10 @@
 # Lithophane Moon Generator
 
-Lithophane Moon Generator is a free, local Python application that turns a photograph into a hollow lunar lithophane for 3D printing. Bright areas become thinner walls and transmit more light. Dark areas become thicker walls. The application includes portrait preparation, lunar map composition, selenographic positioning, interactive 3D inspection, and binary STL export.
+Lithophane Moon Generator is a free, local application that turns a photograph into a hollow lunar lithophane for 3D printing. Bright areas become thinner walls and transmit more light. Dark areas become thicker walls. The application includes portrait preparation, lunar map composition, selenographic positioning, interactive 3D inspection, and binary STL export.
 
 ## Features
 
-- Portrait treatment with face detection, foreground masking, rotation, zoom, and CUDA acceleration when available.
+- Portrait treatment with face detection, foreground masking, rotation, zoom, and optional CUDA acceleration when running from source.
 - Import of an already prepared portrait.
 - Photo placement anywhere on the Moon using latitude and longitude, or presets for Copernicus, Plato, Tycho, and Tsiolkovskiy.
 - Tone normalization between the portrait and lunar maps.
@@ -13,7 +13,26 @@ Lithophane Moon Generator is a free, local Python application that turns a photo
 - Interactive 3D preview before exporting.
 - Binary STL output in millimeters.
 
-## Requirements
+## Download for Windows
+
+Download `LithophaneMoonGenerator.exe` from the
+[latest release](https://github.com/deividbsribeiro/lithophane-moon-gen/releases/latest).
+It is a single file of about 47 MB. Python is not required.
+
+1. Create an empty folder that you can write to and move the executable into it.
+   The application does not start if the folder contains other files.
+2. Open the executable and confirm the initialization. It creates `assets/`,
+   `photos/`, and `exports/` in the same folder.
+3. Allow the lunar map download (about 738 MiB), or choose No and select your own maps.
+4. The first time you treat a photo, allow the portrait model download.
+
+Internet access is only needed for these downloads. The executable processes photos
+on the CPU. To use CUDA, run the application from source.
+
+The executable is not digitally signed, so Windows SmartScreen may show a warning.
+The release notes include its SHA-256 checksum.
+
+## Running from source
 
 - Windows with Python 3.10–3.12 and Tkinter.
 - NumPy, OpenCV (`opencv-python-headless`), Pillow, and ONNX Runtime.
@@ -28,7 +47,7 @@ py -3.12 -m venv .venv
 
 ## Quick start
 
-1. Run `py -3.12 lithophane_moon_generator.py`.
+1. Open `LithophaneMoonGenerator.exe`, or run `py -3.12 lithophane_moon_generator.py` from source.
 2. In **Files**, choose a photograph. Put images in `photos/` for convenient discovery, or use **Browse**.
 3. Click **Treat photo**. Adjust rotation or zoom and treat it again if needed. Use **Import treated photo** when the portrait is already prepared.
 4. In **Moon composition**, choose the location, angular width, and opacity, then click **Preview**. Use **Update preview** after changing a setting.
@@ -55,7 +74,7 @@ The image picker accepts PNG, JPG/JPEG, BMP, WebP, GIF, and TIFF. Animated image
 
 In **Moon composition → Lunar location**, select a preset or choose **Custom**. Latitude ranges from −90° south to +90° north. Longitude ranges from −180° to +180°, with east positive. The Moon is rotated before the base is cut, so the portrait center faces forward and the opening remains directly below it. The base ring is flat at Z = 0.
 
-## Project folders
+## Application folders
 
 | Folder | Contents |
 | --- | --- |
@@ -65,7 +84,7 @@ In **Moon composition → Lunar location**, select a preset or choose **Custom**
 | System temporary directory | Per-session files. They are removed when the application closes normally. |
 | `~/.cache/portrait/` | Cached ONNX models. |
 
-The lunar maps are downloaded from the [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). The links are embedded in the Python script, so `references.txt` is not required.
+The lunar maps are downloaded from the [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). The application contains the download links.
 
 ## Command line portrait treatment
 
@@ -76,12 +95,28 @@ py -3.12 lithophane_moon_generator.py photos/test.jpg -o test_edited.png --previ
 py -3.12 lithophane_moon_generator.py --help
 ```
 
+## Building the executable
+
+Requirements: Python 3.12, CMake, and Visual Studio 2022 Build Tools with the C++ workload.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build_windows.ps1
+```
+
+The script creates an isolated environment in `.venv/`, compiles a reduced OpenCV module
+from the official source, and writes `dist/LithophaneMoonGenerator.exe`. The first build
+takes several minutes. Later builds reuse `build/opencv/cv2.pyd`.
+
 ## Validation
 
-The MVP was tested on Windows with Python 3.12. Tests covered portrait treatment, PNG and JPEG import, location changes, opacity zero, native save dialogs, map saving, internal and external STL export, invalid dimensions, and temporary-directory cleanup. The STL test meshes were closed, used opposite edge directions, preserved the 33.5 mm opening, and kept the base ring at Z = 0. The interactive preview uses up to 144 segments for responsiveness. The exported STL uses the segment count selected in the form.
+The application was tested on Windows 11 with Python 3.12. Tests covered portrait treatment, PNG and JPEG import, location changes, opacity zero, native save dialogs, map saving, internal and external STL export, invalid dimensions, and temporary-directory cleanup. The STL test meshes were closed, used opposite edge directions, preserved the 33.5 mm opening, and kept the base ring at Z = 0. The interactive preview uses up to 144 segments for responsiveness. The exported STL uses the segment count selected in the form.
 
 Physical print testing is still needed to measure first-layer adhesion and final optical contrast under the intended filament and lighting.
+
+The executable was tested with Python removed from the system path. Tests covered startup, photo treatment, Moon composition, and STL export.
 
 ## License
 
 This project is free and open source under the [MIT License](LICENSE).
+
+The Moon icon is [public-domain artwork by Mrkalvin](https://commons.wikimedia.org/wiki/File:Moon_2008.svg). Licenses for the libraries bundled in the executable are listed in `THIRD_PARTY_LICENSES.txt`, attached to each release.
